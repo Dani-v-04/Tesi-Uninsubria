@@ -15,6 +15,7 @@ Il percorso, nell'ordine in cui l'ho fatto:
 5. **Embedding** (sessione 7): la mappa degli animali, distanza e coseno, gli embedding veri di MedSigLIP: notebook `06` e `07`.
 6. **Logit, softmax e sigmoide** (sessione 8): cosa significano i numeri del primo test: notebook `07`.
 7. **Dataset e linear probe** (sessioni 9-10): PneumoniaMNIST, embedding salvati, classificatore, soglie e test: notebook `08` e `09`.
+8. **Dataset di lesioni cutanee** (sessione 11): i quattro dataset del prof, PAD-UFES-20 scaricato e controllato, embedding di tutte le 2298 immagini: notebook `10` (sezione 10).
 
 Il filo che lega tutto: un modello trasforma un'immagine in numeri (embedding), da quei numeri si ottiene un punteggio (logit), il punteggio si trasforma in una decisione con una soglia, e la decisione si misura con le metriche.
 
@@ -386,7 +387,52 @@ Riferimento "sempre polmonite" sul test: 0,625.
 
 **Rilevatore di fumo.** Se lo rendo molto sensibile non mi sfugge nessun incendio, ma suona anche per il tostapane; se lo rendo poco sensibile non suona a vuoto, ma rischio di perdere un incendio vero.
 
-## 10. Funzioni importanti che mi devo ricordare
+## 10. I dataset di lesioni cutanee
+
+Un dataset è una raccolta di immagini con le diagnosi (e a volte dati clinici): il modello produce gli embedding, il dataset fornisce le immagini e le etichette per controllare se gli embedding hanno senso.
+
+**Il compito del prof (04/12).** Usare uno tra DERM7pt, MCR-SL, MRA-MIDAS e PAD-UFES-20, calcolare gli embedding delle sue immagini e testare una metrica di similarità per trovare immagini simili (sezione 7).
+
+**Due tipi di immagine.** La foto **clinica** è una normale foto della pelle (qui scattata con lo smartphone). La foto **dermoscopica** è fatta con il dermatoscopio, uno strumento che ingrandisce e illumina la lesione e fa vedere dettagli sotto la superficie. Il modello vede due immagini molto diverse, quindi vanno tenute distinte.
+
+**Il confronto.** I numeri sono quelli riportati dagli autori, non misurati da me.
+
+| | DERM7pt | MCR-SL | MRA-MIDAS | PAD-UFES-20 |
+| --- | --- | --- | --- | --- |
+| Casi | 1011 | 60 soggetti, 240 lesioni | 796 pazienti, 1290 lesioni | 1373 pazienti, 1891 lesioni (nel CSV) |
+| Immagini | oltre 2000 | 2131 | 3830 | 2298 |
+| Tipo | cliniche e dermoscopiche | cliniche e dermoscopiche | cliniche (15 e 30 cm) e dermoscopiche | solo cliniche (smartphone) |
+| Diagnosi | melanoma, nevi e altre | 10 classi | lesioni molto varie, molte con biopsia | 6 classi (3 tumori) |
+| Accesso | da verificare | Zenodo, CC-BY | Redivis (Stanford), serve il login | Mendeley Data, CC BY |
+
+**Note sui singoli dataset.**
+
+- **DERM7pt**: quasi ogni caso ha una foto clinica e una dermoscopica, con la valutazione dei sette criteri della checklist a 7 punti per il melanoma. Molto usato per distinguere melanoma e nevo. Da verificare: come si scarica e con quale licenza.
+- **MCR-SL**: raccolto in Norvegia, con metadati molto ricchi, ma solo 60 soggetti: troppo piccolo per valutare bene una ricerca di immagini simili. Solo 29 lesioni hanno l'istologia come riferimento.
+- **MRA-MIDAS**: prospettico, con foto cliniche a due distanze e foto dermoscopiche abbinate, con molte lesioni confermate da biopsia. Il download da Redivis richiede il login; la licenza non è indicata nella pagina: da verificare.
+- **PAD-UFES-20**: foto cliniche da smartphone, 6 diagnosi con queste immagini: cheratosi attinica 730, basalioma 845, melanoma 52, nevo 244, carcinoma squamoso 192, cheratosi seborroica 235. Il 58,4% delle immagini (1342 su 2298, contate nel CSV) è confermato da biopsia, tutti i tumori compresi. CSV con 26 colonne.
+
+**La scelta: PAD-UFES-20.** Ha una dimensione gestibile, sono foto cliniche scattate con lo smartphone (un solo tipo di immagine, più semplice da confrontare), si scarica direttamente e le diagnosi dei tumori sono confermate da biopsia.
+
+**I limiti da ricordare.**
+
+- Le classi sono molto sbilanciate: 52 melanomi contro 845 basaliomi. Quando guardo se le immagini simili hanno la stessa diagnosi, il confronto con il caso (la frazione di quella diagnosi nel dataset) conta soprattutto per le classi piccole.
+- Una lesione può avere più foto: nel CSV 1530 lesioni hanno 1 immagine e 361 ne hanno da 2 a 6 (768 immagini in tutto, un terzo del totale). Nella ricerca delle immagini simili vanno escluse le foto della stessa lesione, altrimenti il risultato sembra migliore di quanto sia.
+- Gli embedding hanno lunghezza 1: coseno e distanza danno lo stesso ordine delle simili (la distanza al quadrato è 2 − 2 · coseno). Per confrontare due metriche serve un termine di paragone diverso.
+
+**PAD-UFES-20 in pratica (sessione 11, notebook `10`).** Quello che ho misurato io sui dati scaricati:
+
+- **Download.** Lo zip pesa 3,5 GB e il Drive è quasi pieno: l'ho scaricato con `wget` sul disco temporaneo di Colab (`/content`), che si svuota a fine sessione. Sul Drive tengo solo gli embedding (circa 10 MB) e l'ordine delle immagini. La cella scarica solo se il file manca.
+- **Contenuto.** Lo zip contiene 3 zip di immagini (`imgs_part_1`, `2`, `3`) e `metadata.csv`: in tutto 2298 `png`. I nomi sono `PAT_<paziente>_<lesione>_<immagine>.png` e coincidono con la colonna `img_id` del CSV (0 differenze).
+- **Il CSV.** 2298 righe e 26 colonne. Quelle che uso: `patient_id`, `lesion_id`, `diagnostic` (ACK, BCC, MEL, NEV, SCC, SEK), `img_id`, `biopsed`. Le altre hanno molti valori mancanti (`NaN`), normale.
+- **Diagnosi** (immagini): BCC 845, ACK 730, NEV 244, SEK 235, SCC 192, MEL 52, uguali al paper. Le lesioni distinte sono **1891** (il paper dice 1641). La biopsia riguarda 1342 immagini su 2298 (58,4%), e il paper riferisce quella percentuale alle "lesioni".
+- **Foto per lesione.** 1530 lesioni hanno 1 foto, 361 ne hanno da 2 a 6: 768 immagini, un terzo del totale.
+- **Dimensioni.** Il lato va da 147 a 3476 pixel (mediana 780); 400 immagini hanno il lato minore sotto 448 e vengono ingrandite. La mediana per diagnosi è simile (da 690 a 860).
+- **Embedding.** Con `embed_paths` (processor, `get_image_features(...).pooler_output`, normalizzazione a lunghezza 1) ho calcolato tutte le 2298 immagini, a blocchi di 200 su Drive (`results/emb_padufes/`), con `ordine.csv` che dice a quale immagine appartiene ogni riga. Forma `(2298, 1152)`, 0 NaN. Su 8 immagini: circa 3 secondi; per tutte le 2298 immagini 14,5 minuti.
+
+**Come si misura se funziona.** Per ogni immagine si guardano le 5 più simili e si conta quante hanno la stessa diagnosi; si confronta con il caso, cioè con la frazione di quella diagnosi nel dataset.
+
+## 11. Funzioni importanti che mi devo ricordare
 
 **Tensori e calcolo del gradiente (PyTorch)**
 
@@ -482,6 +528,24 @@ Riferimento "sempre polmonite" sul test: 0,625.
 | `(scores >= t).astype(int)` | vero/falso per ogni punteggio, convertito in 1/0 | soglie |
 | `os.path.exists(path)` | controlla se un file esiste | salvataggio a blocchi |
 
+**File e tabelle (zipfile, pandas, immagini)**
+
+| istruzione | cosa fa | dove |
+| --- | --- | --- |
+| `zipfile.ZipFile(path).namelist()` | elenca il contenuto di uno zip senza estrarlo | sessione 11 |
+| `z.extractall(cartella)` | estrae tutto lo zip in una cartella | sessione 11 |
+| `glob.glob(cartella + "/*.zip")` | elenca i file che corrispondono a un modello di nome | sessione 11 |
+| `os.walk(cartella)` | scorre una cartella e tutte le sottocartelle | sessione 11 |
+| `pd.read_csv(path)` | legge un CSV in una tabella (`DataFrame`) | sessione 11 |
+| `df.shape`, `df.columns` | righe e colonne; nomi delle colonne | sessione 11 |
+| `df["col"].value_counts()` | quante volte compare ogni valore | sessione 11 |
+| `df.groupby("col").size()` | quante righe per ogni gruppo | sessione 11 |
+| `df["col"].map(dizionario)` | sostituisce ogni valore con quello del dizionario | sessione 11 |
+| `df["col"].describe()` | media, minimo, massimo e percentili | sessione 11 |
+| `Image.open(path).size` | larghezza e altezza di un'immagine | sessione 11 |
+| `Image.open(path).convert("RGB")` | apre l'immagine e la porta a 3 canali | `embed_paths` |
+| `plt.subplots(righe, colonne)` | griglia di grafici | sessione 11 |
+
 **Colab**
 
 | istruzione | cosa fa | dove |
@@ -490,8 +554,11 @@ Riferimento "sempre polmonite" sul test: 0,625.
 | `userdata.get("HF_TOKEN")` | legge il token dai Secrets (mai nel codice) | cella di setup |
 | `!pip install -q pacchetto` | installa una libreria (il `!` esegue un comando del terminale) | `medmnist` |
 | "Riavvia ed esegui tutto" | rieseguire il notebook da capo per verificare che sia coerente | tutti i notebook |
+| `!wget -q --show-progress -O file URL` | scarica un file da internet sul disco di Colab | sessione 11 |
+| `!df -h /content` | mostra lo spazio libero sul disco di Colab | sessione 11 |
+| `/content` | disco temporaneo di Colab: si svuota a fine sessione (il Drive no) | sessione 11 |
 
-## 11. Fonti e metodo di studio
+## 12. Fonti e metodo di studio
 
 Le formule delle metriche (precisione, recall, specificità, F1, AUC), i valori tipici di iperparametri (per esempio `batch_size` tra 16 e 256, pazienza dell'early stopping tra 5 e 20) e le regole su train, validation e test sono conoscenza standard del machine learning: le trovo in qualsiasi testo introduttivo/tutorial online, ma non le ho prese da uno in particolare.
 
@@ -505,8 +572,12 @@ Le formule delle metriche (precisione, recall, specificità, F1, AUC), i valori 
 - MedSigLIP e MedGemma: Sellergren et al., *MedGemma Technical Report*, arXiv:2507.05201, 2025; model card su huggingface.co/google/medsiglip-448.
 - PneumoniaMNIST: Yang et al., *MedMNIST v2*, arXiv:2110.14795; descrizione del dataset nel catalogo di TensorFlow Datasets.
 - Uso di MedSigLIP come estrattore di embedding con un classificatore sopra: Li et al., *From Embeddings to Accuracy*, 2025 (DOI 10.1007/s10278-025-01747-5).
+- PAD-UFES-20: Pacheco et al., *PAD-UFES-20*, Data in Brief, 2020 (DOI 10.1016/j.dib.2020.106221); dati su Mendeley Data (zr7vgbcyr2).
+- DERM7pt: Kawahara et al., database dei criteri a 7 punti (pagina derm.cs.sfu.ca); descrizione in arXiv:1906.01256.
+- MCR-SL: Castro-Fernandez et al., *Data* (MDPI), 2025, DOI 10.3390/data10100166; dati su Zenodo (record 17306338).
+- MRA-MIDAS: pagina Stanford AIMI (dati su Redivis); preprint medRxiv 2024 (Chiou et al.).
 
-## 12. Glossario
+## 13. Glossario
 
 I termini che compaiono nei paper sono quasi sempre in inglese: la colonna centrale mi permette di riconoscerli.
 
@@ -520,15 +591,19 @@ I termini che compaiono nei paper sono quasi sempre in inglese: la colonna centr
 | Coseno (similarità) | cosine similarity | confronto della direzione di due vettori, da −1 a 1 |
 | Cross-entropy | cross-entropy | errore usato in classificazione: punisce una bassa probabilità sulla classe giusta |
 | Dataset | dataset | raccolta di esempi (con etichette); in PyTorch lo "schedario" |
+| Dermoscopia | dermoscopy | foto fatta con il dermatoscopio, che ingrandisce e illumina la lesione |
 | Early stopping | early stopping | fermare l'addestramento quando il validation smette di migliorare |
 | Embedding | embedding | riga di numeri che rappresenta un oggetto; oggetti simili hanno righe vicine |
 | Epoca | epoch | un passaggio completo su tutti i dati di addestramento |
 | F1 | F1 score | media di precisione e recall che penalizza chi è scarso su una delle due |
 | Falso negativo (FN) | false negative | malato che il modello dice sano |
 | Falso positivo (FP) | false positive | sano che il modello dice malato (falso allarme) |
+| Fitzpatrick (tipo) | Fitzpatrick skin type | scala che classifica il colore della pelle in base alla reazione al sole |
+| Foto clinica | clinical image | normale foto della pelle, senza dermatoscopio |
 | GPU | GPU | scheda grafica usata per i calcoli veloci dei modelli |
 | Gradiente | gradient | come cambia la loss se si muove ogni parametro |
 | Iperparametro | hyperparameter | scelta di chi addestra (`lr`, `batch_size`, soglia), non imparata dal modello |
+| Istologia (biopsia) | histopathology | esame al microscopio di un pezzetto di lesione: la diagnosi più affidabile |
 | Learning rate (`lr`) | learning rate | lunghezza del passo di aggiornamento |
 | Linear probe | linear probe | classificatore lineare allenato sopra gli embedding di un modello fisso |
 | Logit | logit | punteggio grezzo prima di softmax o sigmoide |

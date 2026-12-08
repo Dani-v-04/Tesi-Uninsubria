@@ -5,6 +5,43 @@ Questo diario descrive nel dettaglio le attività svolte, sessione per sessione,
 ## Stato al 2026-11-24
 
 
+
+## Sessione 11 – 06-07/12/2026 – PAD-UFES-20: dataset ed embedding
+
+**Notebook:** `10_dataset_padufes.ipynb`
+**Obiettivo:** svolgere il compito del prof (04/12): scegliere un dataset (DERM7pt, MCR-SL, MRA-MIDAS o PAD-UFES-20), calcolare gli embedding delle sue immagini e poi testare una metrica di similarità. In questa sessione ho fatto i primi due punti; la similarità è la prossima.
+
+**Attività svolte**
+1. Ho confrontato i quattro dataset (appunti, sezione 10). MRA-MIDAS è il più completo (3830 immagini con dermoscopia e foto cliniche abbinate) ma il download da Redivis richiede il login, quindi ho scelto PAD-UFES-20: 2298 foto cliniche da smartphone, 6 diagnosi, dimensione gestibile, download diretto da Mendeley Data.
+2. Il Drive è quasi pieno e lo zip pesa 3,5 GB: l'ho scaricato con `wget` sul disco temporaneo di Colab (`/content`), non sul Drive. La cella scarica solo se il file manca (`os.path.exists`).
+3. Con `zipfile` ho elencato il contenuto senza estrarlo: 3 zip di immagini (`imgs_part_1`, `2`, `3`) e `metadata.csv`. Ho estratto tutto in `/content/padufes` e letto `metadata.csv` dalla cartella estratta, senza copiarlo sul Drive.
+4. Ho letto il CSV con `pd.read_csv` e ho confrontato i nomi dei file con la colonna `img_id`.
+5. Ho contato le diagnosi, le lesioni distinte (colonna `lesione` = paziente + lesione) e le immagini per lesione, e ho aggiunto la colonna `path` con il percorso di ogni immagine.
+6. Ho guardato una foto per diagnosi e misurato la dimensione di tutte le immagini; poi ho guardato i percentili del lato maggiore e la mediana per diagnosi.
+7. Ho caricato `google/medsiglip-448` (GPU `cuda`), scritto la funzione `embed_paths(paths, batch_size=8)` (apre le immagini, `processor`, `get_image_features(...).pooler_output`, normalizza a lunghezza 1) e provata su 8 immagini.
+8. Ho calcolato gli embedding di tutte le 2298 immagini a blocchi di 200 e li ho salvati su Drive in `results/emb_padufes/` (`padufes_{inizio}.pt`), insieme a `ordine.csv` (ordine delle immagini, con lesione, diagnosi e biopsia). Ho ricaricato tutti i blocchi per controllo.
+
+**Risultati**
+- Zip: 2298 `png`, uguale al numero dichiarato dagli autori. CSV: 2298 righe e 26 colonne; 2298 immagini sia nei file sia nel CSV, 0 solo da una parte, 0 righe senza file.
+- Immagini per diagnosi: BCC 845, ACK 730, NEV 244, SEK 235, SCC 192, MEL 52 (come nel paper).
+- Lesioni distinte nel CSV: 1891; il paper ne dichiara 1641. Immagini per lesione: 1 → 1530 lesioni, 2 → 324, 3 → 31, 4 → 4, 5 → 1, 6 → 1; le 768 immagini di lesioni con più foto sono circa un terzo del totale.
+- Biopsia: 1342 immagini su 2298 (58,4%); nel paper questa percentuale è riferita alle "lesioni", ma il numero corrisponde alle immagini.
+- Dimensioni: lato da 147 a 3476 pixel; lato maggiore mediano 780, 90° percentile 1683; 400 immagini hanno il lato minore sotto 448 pixel (verranno ingrandite). Mediana per diagnosi: ACK 855,5, BCC 772, MEL 860,5, NEV 690,5, SCC 815,5, SEK 757.
+- Prova su 8 immagini: forma `(8, 1152)`, lunghezze tutte 1,0000; primo giro 4,86 s, secondo 2,98 s (circa 0,37 s a immagine, quindi una stima di circa 14 minuti per tutte).
+- Embedding finali: forma `(2298, 1152)`, lunghezze tra 0,99999982 e 1,00000012, 0 valori NaN. Tempo totale misurato: 14,5 minuti per le 2298 immagini (circa 1,25 minuti per ogni blocco da 200; l'ultimo, da 98 immagini, meno).
+
+**Osservazioni**
+- Colab ha un disco proprio (`/content`) di 108 GB, che si svuota a fine sessione: lì metto cose grandi e riscaricabili; sul Drive tengo solo gli embedding (circa 10 MB) e `ordine.csv`. Dopo una notte il disco è vuoto e la cella 1 riscarica tutto.
+- Le foto della stessa lesione sono un problema per la ricerca delle immagini simili: la più simile a una foto è spesso un'altra foto della stessa lesione, con la stessa diagnosi. Nella similarità vanno escluse.
+- Le dimensioni delle foto sono molto diverse, ma la mediana per diagnosi è simile (da 690 a 860 pixel, circa 20% di differenza): non vedo una diagnosi con foto di dimensione molto diversa dalle altre, quindi la risoluzione non dovrebbe falsare i risultati in modo evidente. Non è una prova.
+- Ho guardato una foto per ognuna delle sei diagnosi. In tutte la lesione è al centro dell'immagine ed è a fuoco e ben dettagliata. La parte del corpo non si riconosce. In una foto la lesione è sotto la barba (o peluria). Sono solo sei foto: non so se vale per tutte le 2298. Non ho le competenze per giudicarle dal punto di vista clinico.
+- Il dato del paper sulle lesioni (1641) non coincide con il CSV (1891, numero riportato anche dal catalogo ISIC): negli appunti uso il conteggio fatto sui dati.
+
+
+**Sintassi nuova usata:** `zipfile.ZipFile`, `namelist`, `extractall`, `glob.glob`, `os.walk`, `pd.read_csv`, `df.groupby(...).size()`, `value_counts`, `describe`, `Series.map`, `Image.open(...).size`, `plt.subplots`, `!wget`, `!df -h`.
+
+---
+
 ## Sessione 10 – 22/11/2026 – Classificatore lineare sugli embedding (linear probe)
 
 **Notebook:** `09_embedding_pneumonia.ipynb`
