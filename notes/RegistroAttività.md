@@ -21,6 +21,8 @@ Registro delle attività svolte finora, in ordine cronologico. Per ogni attivit�
 | 20/11 | Calcolo e salvataggio su Drive degli embedding di MedSigLIP per tutte le 5856 radiografie, con controllo di correttezza | `09_embedding_pneumonia` | Nessuna differenza apprezzabile con `image_embeds` (5,3 × 10⁻⁷); circa 32 minuti di calcolo |
 | 22/11 | Linear probe: regressione logistica (scikit-learn) sugli embedding; scelta della soglia sul val; valutazione sul test con soglie fissate prima | `09_embedding_pneumonia` | AUC train 0,9972, val 0,9967, test 0,9925; test con soglia 0: recall 0,992, specificità 0,863 |
 | 24/11 | Documentazione: aggiornamento di questo registro e stesura di una dispensa dei concetti studiati (`notes/Appunti.md`) | – | Due documenti nel repository |
+| 06-07/12 | PAD-UFES-20: confronto dei quattro dataset del prof, scarico (zip da 3,5 GB sul disco di Colab), controllo dei dati e calcolo degli embedding di tutte le 2298 foto | `10_dataset_padufes` | 6 diagnosi (BCC 845, ACK 730, NEV 244, SEK 235, SCC 192, MEL 52); embedding `(2298, 1152)` in 14,5 minuti |
+| 07-09/12 | Ricerca delle immagini simili con il coseno escludendo la stessa lesione; precisione a 5 per diagnosi confrontata con il caso; ricalcolo degli embedding spariti dal Drive | `10_dataset_padufes` | Precisione a 5 media 0,635 (circa 0,27 a caso); MEL 0,423 contro 0,023; escludendo il paziente 0,632 |
 
 ## Ricerca bibliografica
 

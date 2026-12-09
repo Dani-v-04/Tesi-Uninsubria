@@ -15,7 +15,7 @@ Il percorso, nell'ordine in cui l'ho fatto:
 5. **Embedding** (sessione 7): la mappa degli animali, distanza e coseno, gli embedding veri di MedSigLIP: notebook `06` e `07`.
 6. **Logit, softmax e sigmoide** (sessione 8): cosa significano i numeri del primo test: notebook `07`.
 7. **Dataset e linear probe** (sessioni 9-10): PneumoniaMNIST, embedding salvati, classificatore, soglie e test: notebook `08` e `09`.
-8. **Dataset di lesioni cutanee** (sessione 11): i quattro dataset del prof, PAD-UFES-20 scaricato e controllato, embedding di tutte le 2298 immagini: notebook `10` (sezione 10).
+8. **Dataset di lesioni cutanee** (sessioni 11-12): i quattro dataset del prof, PAD-UFES-20 scaricato e controllato, embedding di tutte le 2298 immagini, ricerca delle immagini simili: notebook `10` (sezione 10).
 
 Il filo che lega tutto: un modello trasforma un'immagine in numeri (embedding), da quei numeri si ottiene un punteggio (logit), il punteggio si trasforma in una decisione con una soglia, e la decisione si misura con le metriche.
 
@@ -432,6 +432,26 @@ Un dataset è una raccolta di immagini con le diagnosi (e a volte dati clinici):
 
 **Come si misura se funziona.** Per ogni immagine si guardano le 5 più simili e si conta quante hanno la stessa diagnosi; si confronta con il caso, cioè con la frazione di quella diagnosi nel dataset.
 
+**Le immagini simili in pratica (sessione 12, notebook `10`).** Quello che ho misurato io sugli embedding di PAD-UFES-20:
+
+- **Ripresa dopo un riavvio.** Le variabili in memoria (`emb`, `df`) e il disco `/content` si perdono; il Drive resta, ma va ricollegato con `drive.mount`, altrimenti `pd.read_csv` dà `FileNotFoundError`. Si rileggono `ordine.csv` e i blocchi `padufes_*.pt` (12 blocchi), si incollano con `torch.cat` e si controlla: `df` `(2298, 6)`, `emb` `(2298, 1152)`, 0 NaN. Le lunghezze non sono esattamente 1 (da 0,9999998 a 1,0000001): è l'arrotondamento di `float32` dopo la normalizzazione, non un errore.
+- **Una foto sola.** Si calcola il coseno tra la foto di partenza (la "query") e tutte le altre con `emb @ emb[q]`, si mette −2 alla query e si prendono i 5 valori più alti con `topk(5)`. Con la query `PAT_680_1289_182` (melanoma), al primo posto c'è una foto della stessa lesione (`PAT_680_1289_585`, coseno 0,9227); poi vengono foto di altri pazienti.
+- **Escludere la stessa lesione.** Le foto della stessa lesione sono quasi gemelle e finiscono in cima senza dire niente sulla ricerca. Si costruisce una maschera vero/falso (`les == les[q]`) e si mette −2 a tutte quelle foto. Per la stessa query le foto escluse sono 2 (la query e la gemella) e i 5 vicini sono: MEL 0,8984; NEV 0,8934; MEL 0,8911; NEV 0,8878; MEL 0,8853, tutti di pazienti diversi. Hanno la stessa diagnosi 3 su 5: 0,6.
+- **Tutte le foto.** `S = emb @ emb.T` è la tabella 2298 × 2298 dei coseni; `les[:, None] == les[None, :]` è la tabella vero/falso della stessa lesione; `S.topk(5, dim=1)` dà i 5 vicini di ogni riga. Per ogni foto si confronta la diagnosi dei vicini con la sua (`diag[vicini] == diag[:, None]`) e la media dei "vero" di ogni riga è la precisione a 5 di quella foto. Il risultato per classe, con la lesione esclusa e poi con tutto il paziente escluso:
+
+| classe | foto | caso | precisione a 5 (esclusa la lesione) | precisione a 5 (escluso il paziente) |
+| --- | --- | --- | --- | --- |
+| ACK | 730 | 0,318 | 0,662 | 0,661 |
+| BCC | 845 | 0,368 | 0,726 | 0,727 |
+| MEL | 52 | 0,023 | 0,423 | 0,423 |
+| NEV | 244 | 0,106 | 0,611 | 0,604 |
+| SCC | 192 | 0,084 | 0,231 | 0,221 |
+| SEK | 235 | 0,102 | 0,625 | 0,617 |
+| Tutte | 2298 | | 0,635 | 0,632 |
+
+- **Come leggere la tabella.** "Caso" è la frazione di quella diagnosi nel dataset, cioè la precisione che si otterrebbe scegliendo 5 foto a caso. Tutte le classi stanno sopra il caso: circa 18 volte per MEL, 6 per NEV e SEK, 3 per SCC, 2 per ACK e BCC (rapporti calcolati da me dalla tabella). SCC è la più debole. Il caso complessivo è circa 0,27 (somma dei quadrati delle frazioni di classe, calcolo mio, non misurato nel notebook), contro 0,635.
+- **Cosa non dice.** Escludere anche gli altri pazienti cambia poco (0,635 contro 0,632), quindi non dipende da foto della stessa persona. Ma non so se i vicini sono simili per la lesione o per altri motivi (luce, sfondo, pelle, peli), e non ho ancora guardato con quali classi vengono confusi. Con vettori di lunghezza 1 coseno e distanza danno lo stesso ordine: per confrontare due metriche serve un termine di paragone diverso. MEL ha solo 52 foto, quindi il suo valore è meno stabile.
+
 ## 11. Funzioni importanti che mi devo ricordare
 
 **Tensori e calcolo del gradiente (PyTorch)**
@@ -482,6 +502,9 @@ Un dataset è una raccolta di immagini con le diagnosi (e a volte dati clinici):
 | `F.cosine_similarity(a, b, dim=0)` | coseno tra due vettori | sessione 7 |
 | `torch.cat(lista)` | incolla tensori uno dopo l'altro | funzione `embed` |
 | `torch.save(x, path)` e `torch.load(path)` | scrive e rilegge un tensore da file | embedding su Drive |
+| `emb @ emb.T` | tabella dei coseni tra tutte le coppie di foto (con vettori di lunghezza 1) | sessione 12 |
+| `x.topk(5)`, `x.topk(5, dim=1)` | i 5 valori più alti e le loro posizioni; `dim=1` lavora riga per riga | sessione 12 |
+| `S[maschera] = -2` | mette −2 dove la maschera vero/falso è vera (per escludere foto) | sessione 12 |
 
 **MedSigLIP (Hugging Face)**
 
@@ -527,6 +550,10 @@ Un dataset è una raccolta di immagini con le diagnosi (e a volte dati clinici):
 | `f"{p:.2%}"` | stampa un numero in percentuale con 2 decimali | test zero-shot |
 | `(scores >= t).astype(int)` | vero/falso per ogni punteggio, convertito in 1/0 | soglie |
 | `os.path.exists(path)` | controlla se un file esiste | salvataggio a blocchi |
+| `a[:, None] == a[None, :]` | confronta ogni elemento con ogni altro: tabella vero/falso | sessione 12 |
+| `diag[indici]` | sostituisce ogni numero di riga con il valore corrispondente (la diagnosi dei vicini) | sessione 12 |
+| `x.mean(axis=1)` | media di ogni riga (con vero/falso: la frazione di "vero") | sessione 12 |
+| `enumerate(lista, 1)` | scorre una lista con un contatore che parte da 1 | sessione 12 |
 
 **File e tabelle (zipfile, pandas, immagini)**
 
@@ -557,6 +584,8 @@ Un dataset è una raccolta di immagini con le diagnosi (e a volte dati clinici):
 | `!wget -q --show-progress -O file URL` | scarica un file da internet sul disco di Colab | sessione 11 |
 | `!df -h /content` | mostra lo spazio libero sul disco di Colab | sessione 11 |
 | `/content` | disco temporaneo di Colab: si svuota a fine sessione (il Drive no) | sessione 11 |
+| Runtime, Riavvia sessione | azzera le variabili e tiene il disco `/content`; il Drive va ricollegato con `drive.mount` | sessione 12 |
+| Runtime, Disconnetti ed elimina runtime | cancella anche il disco `/content` | sessione 12 |
 
 ## 12. Fonti e metodo di studio
 
@@ -608,6 +637,7 @@ I termini che compaiono nei paper sono quasi sempre in inglese: la colonna centr
 | Linear probe | linear probe | classificatore lineare allenato sopra gli embedding di un modello fisso |
 | Logit | logit | punteggio grezzo prima di softmax o sigmoide |
 | Loss | loss | numero che misura quanto il modello sbaglia |
+| Maschera | mask | lista o tabella di vero/falso che segna quali elementi scegliere o escludere |
 | Matrice di confusione | confusion matrix | tabella di TP, FP, FN, TN |
 | MedSigLIP | MedSigLIP | variante medica di SigLIP: due torri (immagine e testo) che producono embedding |
 | MNIST | MNIST | dataset di cifre scritte a mano (60.000 di train, 10.000 di test) |
@@ -615,7 +645,9 @@ I termini che compaiono nei paper sono quasi sempre in inglese: la colonna centr
 | Overfitting | overfitting | il modello memorizza il train e non generalizza |
 | Parametro | parameter | numero che il modello impara (pesi e bias) |
 | Precisione | precision | quando dice "malato", quante volte ha ragione |
+| Precisione a 5 | precision at 5 | tra i 5 vicini di una foto, la frazione che ha la stessa diagnosi |
 | Prodotto scalare | dot product | moltiplicare due vettori a coppie e sommare; con vettori di lunghezza 1 è il coseno |
+| Query | query | la foto di partenza di una ricerca di immagini simili |
 | Recall (sensibilità) | recall, sensitivity | dei malati veri, quanti ne trova |
 | ROC | ROC curve | curva che mostra recall e falsi allarmi per ogni soglia |
 | Scala (logit scale) | logit scale | numero imparato che moltiplica il coseno e allarga le differenze |
@@ -627,4 +659,5 @@ I termini che compaiono nei paper sono quasi sempre in inglese: la colonna centr
 | Test | test set | insieme per l'esame finale, da guardare una sola volta |
 | Train | training set | insieme su cui il modello impara |
 | Validation | validation set | insieme per le decisioni (soglia, `lr`, quando fermarsi) |
+| Vicini | nearest neighbours | le foto con il coseno più alto rispetto a una foto data |
 | Zero-shot | zero-shot | classificare con frasi, senza addestrare sul compito |

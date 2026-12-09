@@ -6,6 +6,47 @@ Questo diario descrive nel dettaglio le attività svolte, sessione per sessione,
 
 
 
+## Sessione 12 – 07-09/12/2026 – Ricerca delle immagini simili su PAD-UFES-20
+
+**Notebook:** `10_dataset_padufes.ipynb`
+**Obiettivo:** svolgere il terzo punto del compito del prof (04/12): testare una metrica di similarità (il coseno) per trovare immagini simili partendo dagli embedding.
+
+**Attività svolte**
+1. Ho ricontrollato gli embedding della sessione 11 e la cartella `results/emb_padufes/` non c'era più sul Drive; in `results/emb` c'erano ancora quelli di PneumoniaMNIST. Probabilmente era stata cancellata liberando spazio, ma non l'ho verificato. Li ho ricalcolati con "Esegui tutto" (celle 0-9 del notebook) e ho controllato che ci fossero `ordine.csv` e i 12 blocchi.
+2. Dopo un riavvio della sessione ho ricaricato `df` (da `ordine.csv`) ed `emb` (`torch.cat` sui blocchi). La prima volta la cella dava `FileNotFoundError`: dopo il riavvio il Drive non era più collegato e serve `drive.mount`.
+3. Ho cercato le 5 foto più simili a una sola foto (un melanoma): coseno con tutte le altre (`emb @ emb[q]`), −2 alla foto stessa, `topk(5)`.
+4. Ho escluso dalla ricerca tutte le foto della stessa lesione con una maschera vero/falso e ho ripetuto la prova sulla stessa foto.
+5. Ho esteso la ricerca a tutte le 2298 foto: tabella dei coseni `S = emb @ emb.T`, maschera 2298 × 2298 della stessa lesione, `topk(5, dim=1)`. Per ogni foto ho contato quanti dei 5 vicini hanno la sua stessa diagnosi (precisione a 5) e ne ho fatto la media per classe, da confrontare con il caso (la frazione della classe nel dataset).
+6. Ho ripetuto escludendo tutte le foto dello stesso paziente, non solo della stessa lesione.
+
+**Risultati**
+- Embedding: 12 blocchi più `ordine.csv`; `df` `(2298, 6)`, `emb` `(2298, 1152)`, lunghezze tra 0,9999998 e 1,0000001 (arrotondamento di `float32`), 0 valori NaN.
+- Una foto: query `PAT_680_1289_182` (MEL). Senza escludere la lesione, al primo posto c'è `PAT_680_1289_585` (stessa lesione, MEL, coseno 0,9227). Escludendo la lesione (2 foto escluse): `PAT_801_1518_574` MEL 0,8984; `PAT_333_1469_499` NEV 0,8934; `PAT_746_1407_708` MEL 0,8911; `PAT_665_1260_16` NEV 0,8878; `PAT_486_929_317` MEL 0,8853, tutti di pazienti diversi. Stessa diagnosi 3 su 5 (0,6).
+- Tutte le foto, precisione a 5 (media per classe):
+
+| classe | foto | caso | precisione a 5 (esclusa la lesione) | precisione a 5 (escluso il paziente) |
+| --- | --- | --- | --- | --- |
+| ACK | 730 | 0,318 | 0,662 | 0,661 |
+| BCC | 845 | 0,368 | 0,726 | 0,727 |
+| MEL | 52 | 0,023 | 0,423 | 0,423 |
+| NEV | 244 | 0,106 | 0,611 | 0,604 |
+| SCC | 192 | 0,084 | 0,231 | 0,221 |
+| SEK | 235 | 0,102 | 0,625 | 0,617 |
+| Tutte | 2298 | | 0,635 | 0,632 |
+
+- Il caso complessivo è circa 0,27 (somma dei quadrati delle frazioni di classe: calcolo mio, non misurato nel notebook).
+
+**Osservazioni**
+- Per tutte le classi la ricerca trova la stessa diagnosi più spesso del caso: circa 18 volte per MEL (0,423 contro 0,023), 6 per NEV e SEK, 3 per SCC, 2 per ACK e BCC (rapporti calcolati da me dalla tabella). SCC è la più debole (0,231). MEL ha solo 52 foto, quindi il suo valore è meno stabile.
+- Escludere anche gli altri pazienti cambia poco (0,635 contro 0,632): il risultato non sembra dovuto a foto della stessa persona.
+- Non so se i vicini sono simili per la lesione o per altri motivi (luce, sfondo, pelle, peli): non l'ho verificato. Non ho ancora guardato con quali classi vengono confusi (tabella 6 × 6) né un termine di paragone diverso dal coseno (con vettori di lunghezza 1 la distanza dà lo stesso ordine).
+- Dopo un riavvio di Colab si perdono le variabili e il disco `/content`; il Drive resta, ma va ricollegato con `drive.mount`. Non cancellare cartelle di `results/` per liberare spazio.
+- Da chiedere al prof: cosa intende con "gli embedding più semplici tra quei modelli" e se PAD-UFES-20 va bene come dataset.
+
+**Sintassi nuova usata:** `emb @ emb.T`, `topk(5, dim=1)`, maschere vero/falso (`les[:, None] == les[None, :]`, `S[maschera] = -2`), `Series.map(value_counts())`, `diag[vicini.numpy()]`, `mean(axis=1)`, `enumerate(..., 1)`.
+
+---
+
 ## Sessione 11 – 06-07/12/2026 – PAD-UFES-20: dataset ed embedding
 
 **Notebook:** `10_dataset_padufes.ipynb`
